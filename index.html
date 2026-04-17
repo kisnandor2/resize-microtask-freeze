@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body { margin: 0; font-family: monospace; }
+body.scroll-lock { overflow: hidden; }
+#page { background: #eee; padding: 20px; }
+#dialog {
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  background: #222; color: white; z-index: 100; display: none;
+  padding: 20px;
+}
+#dialog.open { display: block; }
+button { font-size: 16px; padding: 10px 20px; margin: 10px; }
+</style>
+</head>
+<body>
+<div id="page">
+  <h3>Infinite Microtask Freeze Test</h3>
+  <button onclick="openDialog()">Open (then rotate)</button>
+  <p><b>WARNING: This WILL freeze your browser tab on rotation.
+     You'll need to close the tab or kill the renderer.</b></p>
+</div>
+<div id="dialog">
+  <h3>Rotate now — page WILL freeze</h3>
+  <button onclick="closeDialog()">Close (won't work after freeze)</button>
+</div>
+
+<script>
+var page = document.getElementById('page');
+var dialog = document.getElementById('dialog');
+
+function openDialog() {
+  dialog.classList.add('open');
+  document.body.classList.add('scroll-lock');
+  page.style.width = document.documentElement.clientWidth + 'px';
+  page.style.height = document.documentElement.clientHeight + 'px';
+}
+
+function closeDialog() {
+  dialog.classList.remove('open');
+  document.body.classList.remove('scroll-lock');
+  page.style.width = '';
+  page.style.height = '';
+}
+
+// The infinite microtask chain.
+// Each microtask resolves a promise, whose .then() is the next microtask.
+// V8's microtask checkpoint after the resize handler never completes.
+function spin() {
+  Promise.resolve().then(spin);
+}
+
+window.addEventListener('resize', function() {
+  if (!dialog.classList.contains('open')) return;
+  // Handler does some work, then starts the infinite chain.
+  // V8 runs microtask checkpoint after this handler returns.
+  // spin()'s .then(spin) enqueues a new microtask each time.
+  // The checkpoint loop never drains → tab freezes.
+  spin();
+});
+
+window.addEventListener('popstate', function() {
+  if (!location.hash) closeDialog();
+});
+</script>
+</body>
+</html>
